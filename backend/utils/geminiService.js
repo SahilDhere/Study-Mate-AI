@@ -271,3 +271,227 @@ ${context.substring(0, 10000)}
   });
   }
 };
+
+/* ----------------------------- */
+/* Generate Interview Questions  */
+/* ----------------------------- */
+
+export const generateInterviewQuestions = async ({
+    role,
+    experience,
+    interviewType,
+    difficulty,
+    totalQuestions,
+}) => {
+    const prompt = `
+You are an experienced technical interviewer.
+
+Generate exactly ${totalQuestions} interview questions.
+
+Candidate Details:
+Job Role: ${role}
+Experience Level: ${experience}
+Interview Type: ${interviewType}
+Difficulty: ${difficulty}
+
+Requirements:
+1. Generate relevant interview questions.
+2. Avoid duplicate questions.
+3. Match the selected difficulty.
+4. Questions should be appropriate for the candidate's experience.
+5. Return ONLY a valid JSON array of strings.
+
+Example:
+[
+    "What is React?",
+    "Explain the virtual DOM.",
+    "What are React hooks?"
+]
+`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: "gemini-3.5-flash-lite",
+            contents: prompt,
+        });
+
+        const questions = JSON.parse(
+            response.text.replace(/```json|```/g, "").trim()
+        );
+
+        if (!Array.isArray(questions) || questions.length === 0) {
+            throw new Error("Invalid interview questions generated");
+        }
+
+        return questions.slice(0, totalQuestions);
+
+    } catch (error) {
+        console.error("Interview question generation error:", error);
+        throw new Error("Failed to generate interview questions");
+    }
+};
+
+/* ----------------------------- */
+/* Evaluate Interview Answer     */
+/* ----------------------------- */
+
+export const evaluateInterviewAnswer = async ({
+    question,
+    answer,
+    role,
+    difficulty,
+}) => {
+    const prompt = `
+You are an experienced technical interviewer.
+
+Evaluate the candidate's interview answer.
+
+Job Role: ${role}
+Difficulty: ${difficulty}
+
+Interview Question:
+${question}
+
+Candidate Answer:
+${answer}
+
+Evaluate the answer based on:
+1. Technical accuracy.
+2. Understanding of the concept.
+3. Relevance to the question.
+4. Clarity of explanation.
+
+Return ONLY valid JSON in this format:
+
+{
+    "score": 7,
+    "feedback": "Your explanation is good but needs more detail.",
+    "strengths": ["Good understanding", "Relevant example"],
+    "improvements": ["Explain the concept more clearly"],
+    "idealAnswer": "A detailed and correct answer."
+}
+
+Score must be between 0 and 10.
+`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: "gemini-3.5-flash-lite",
+            contents: prompt,
+        });
+
+        return JSON.parse(
+            response.text.replace(/```json|```/g, "").trim()
+        );
+
+    } catch (error) {
+        console.error("Interview answer evaluation error:", error);
+        throw new Error("Failed to evaluate interview answer");
+    }
+};
+
+/* ----------------------------- */
+/* Generate Follow-up Question   */
+/* ----------------------------- */
+
+export const generateFollowUpQuestion = async ({
+    role,
+    question,
+    answer,
+    difficulty,
+}) => {
+    const prompt = `
+You are an experienced interviewer.
+
+Generate ONE relevant follow-up interview question.
+
+Job Role: ${role}
+Difficulty: ${difficulty}
+
+Previous Question:
+${question}
+
+Candidate Answer:
+${answer}
+
+Requirements:
+1. Ask a question related to the candidate's answer.
+2. Test deeper understanding.
+3. Avoid repeating the previous question.
+4. Keep the question clear and concise.
+
+Return only the follow-up question as plain text.
+`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: "gemini-3.5-flash-lite",
+            contents: prompt,
+        });
+
+        return response.text.trim();
+
+    } catch (error) {
+        console.error("Follow-up question generation error:", error);
+        throw new Error("Failed to generate follow-up question");
+    }
+};
+
+/* ----------------------------- */
+/* Generate Interview Report     */
+/* ----------------------------- */
+
+export const generateInterviewReport = async ({
+    role,
+    experience,
+    questions,
+}) => {
+    const prompt = `
+You are an experienced interview evaluator.
+
+Generate a final interview performance report.
+
+Job Role: ${role}
+Experience: ${experience}
+
+Interview Questions and Candidate Answers:
+${JSON.stringify(questions, null, 2)}
+
+Evaluate the candidate's overall performance.
+
+Return ONLY valid JSON in this format:
+
+{
+    "overallScore": 7,
+    "summary": "The candidate demonstrated good technical knowledge.",
+    "strengths": [
+        "Good conceptual understanding",
+        "Clear explanations"
+    ],
+    "weaknesses": [
+        "Needs more practical examples"
+    ],
+    "recommendations": [
+        "Practice real-world React projects",
+        "Improve technical communication"
+    ]
+}
+
+Overall score must be between 0 and 10.
+`;
+
+    try {
+        const response = await ai.models.generateContent({
+            model: "gemini-3.5-flash-lite",
+            contents: prompt,
+        });
+
+        return JSON.parse(
+            response.text.replace(/```json|```/g, "").trim()
+        );
+
+    } catch (error) {
+        console.error("Interview report generation error:", error);
+        throw new Error("Failed to generate interview report");
+    }
+};

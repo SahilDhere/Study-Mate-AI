@@ -138,27 +138,113 @@ export const getProfile = async (req, res, next) => {
 // @desc    Update user profile
 // @route   PUT /api/auth/profile
 // @access  Private
+// export const updateProfile = async (req, res, next) => {
+//     try {
+//         const { username, email,profileImage } = req.body;
+
+//         const user = await User.findById(req.user._id);
+//         if (username) user.username = username;
+//         if (email) user.email = email;
+//         if (profileImage) user.profileImage = profileImage;
+
+//         await user.save();
+//         res.status(200).json({
+//             success: true,
+//             data: {
+//                 id: user._id,
+//                 username: user.username,
+//                 email: user.email,
+//                 profileImage: user.profileImage,
+//             },
+//             message: 'Profile updated successfully'
+//         });
+//     }catch (error) {
+//         next(error);
+//     }
+// };
+
+// @desc    Update user profile
+// @route   PUT /api/auth/profile
+// @access  Private
 export const updateProfile = async (req, res, next) => {
     try {
-        const { username, email,profileImage } = req.body;
+        const { username, email } = req.body;
 
         const user = await User.findById(req.user._id);
-        if (username) user.username = username;
-        if (email) user.email = email;
-        if (profileImage) user.profileImage = profileImage;
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                error: 'User not found'
+            });
+        }
+
+        // Update username
+        if (username !== undefined) {
+            const trimmedUsername = username.trim();
+
+            if (!trimmedUsername) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'Username cannot be empty'
+                });
+            }
+
+            const existingUsername = await User.findOne({
+                username: trimmedUsername,
+                _id: { $ne: user._id }
+            });
+
+            if (existingUsername) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'Username already in use'
+                });
+            }
+
+            user.username = trimmedUsername;
+        }
+
+        // Update email
+        if (email !== undefined) {
+            const normalizedEmail = email.trim().toLowerCase();
+
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'Please provide a valid email'
+                });
+            }
+
+            const existingEmail = await User.findOne({
+                email: normalizedEmail,
+                _id: { $ne: user._id }
+            });
+
+            if (existingEmail) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'Email already in use'
+                });
+            }
+
+            user.email = normalizedEmail;
+        }
 
         await user.save();
+
         res.status(200).json({
             success: true,
             data: {
                 id: user._id,
                 username: user.username,
                 email: user.email,
-                profileImage: user.profileImage,
+                profileImage: user.profileImage
             },
             message: 'Profile updated successfully'
         });
-    }catch (error) {
+
+    } catch (error) {
         next(error);
     }
 };
