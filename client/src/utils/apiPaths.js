@@ -1,7 +1,6 @@
 // export const BASE_URL = "http://localhost:8000";
 export const BASE_URL = "https://study-mate-ai-cjb2.onrender.com";
 
-
 export const API_PATHS = {
     AUTH: {
         REGISTER: "/api/auth/register",
