@@ -25,6 +25,7 @@ const documentSchema = new mongoose.Schema({
         required: true,
     },
     diskPath: String,                   // NEW: real path on disk, used for deleting the file
+    publicId: String,                   // Cloudinary id, used for deleting the file
     filesize: {
         type: Number,
         required: true,

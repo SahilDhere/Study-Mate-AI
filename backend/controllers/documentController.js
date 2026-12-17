@@ -6,6 +6,7 @@ import { chunkText } from '../utils/textChunker.js';   // use '../utils/textChun
 
 import fs from 'fs/promises';
 import mongoose from 'mongoose';
+import cloudinary from '../config/cloudinary.js'
 
 // @desc    Upload one or more documents (pdf, docx, pptx, txt, md)
 // @route   POST /api/documents/upload     (form field name: "files")
@@ -17,7 +18,7 @@ export const uploadDocuments = async (req, res, next) => {
             return res.status(400).json({ success: false, error: 'No files uploaded', statusCode: 400 });
         }
 
-        const baseUrl = process.env.BASE_URL || `http://localhost:${process.env.PORT || 8000}`;
+        // const baseUrl = process.env.BASE_URL || `http://localhost:${process.env.PORT || 8000}`;
         const { title } = req.body;   // optional, only used when a single file is uploaded
         const created = [];
 
@@ -34,16 +35,34 @@ export const uploadDocuments = async (req, res, next) => {
                     ? title
                     : file.originalname.replace(/\.[^.]+$/, '');   // name without extension
 
-            const document = await Document.create({
-                userId: req.user._id,
-                title: fileTitle,
-                sourceType: fileType === 'md' ? 'txt' : fileType,
-                filename: file.originalname,
-                filepath: `${baseUrl}/uploads/documents/${file.filename}`,
-                diskPath: file.path,
-                filesize: file.size,
-                status: 'processing',
-            });
+            // const document = await Document.create({
+            //     userId: req.user._id,
+            //     title: fileTitle,
+            //     sourceType: fileType === 'md' ? 'txt' : fileType,
+            //     filename: file.originalname,
+            //     filepath: `${baseUrl}/uploads/documents/${file.filename}`,
+            //     diskPath: file.path,
+            //     filesize: file.size,
+            //     status: 'processing',
+            // });
+
+            // upload to Cloudinary
+                const result = await cloudinary.uploader.upload(file.path, {
+                    resource_type: 'raw',
+                    folder: 'studymate/documents',
+                    public_id: file.filename,
+                });
+
+                const document = await Document.create({
+                    userId: req.user._id,
+                    title: fileTitle,
+                    sourceType: fileType === 'md' ? 'txt' : fileType,
+                    filename: file.originalname,
+                    filepath: result.secure_url,
+                    publicId: result.public_id,
+                    filesize: file.size,
+                    status: 'processing',
+                });
 
             // process in the background, so the response is not blocked
             processFile(document._id, file.path, fileType).catch((err) =>
@@ -102,6 +121,8 @@ const processFile = async (documentId, filePath, fileType) => {
             status: 'failed',
             error: error.message,
         });
+    } finally {
+        await fs.unlink(filePath).catch(() => {});
     }
 };
 
@@ -171,7 +192,12 @@ export const deleteDocument = async (req, res, next) => {
         }
 
         // delete the file from disk (old documents have no diskPath, so they are skipped)
-        if (document.diskPath) await fs.unlink(document.diskPath).catch(() => {});
+        // if (document.diskPath) await fs.unlink(document.diskPath).catch(() => {});
+
+        // delete the file from Cloudinary
+        if (document.publicId) {
+            await cloudinary.uploader.destroy(document.publicId, { resource_type: 'raw' });
+        }
 
         // delete everything that belongs to this document
         await Promise.all([
