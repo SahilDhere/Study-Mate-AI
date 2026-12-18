@@ -29,14 +29,28 @@ connectDB( )
 // midllware handler CORS 
 // frontend at  http://localhost:5173/
 // backend at 5000 , it alwo the access 
+// app.use(
+//     cors({
+//         origin:"*",
+//         methods:["GET","POST","PUT","DELETE"],
+//         allowedHeaders:["Content-Type","Authorization"],
+//         credentials:true,
+//     })
+// )
+
+const allowedOrigins = [
+  "https://study-mate-ai-1-rdzs.onrender.com", 
+  "http://localhost:5173",
+];
+
 app.use(
-    cors({
-        origin:"*",
-        methods:["GET","POST","PUT","DELETE"],
-        allowedHeaders:["Content-Type","Authorization"],
-        credentials:true,
-    })
-)
+  cors({
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
+  })
+);
 
 app.use(express.json())  //get the json from the request body 
 app.use(express.urlencoded({ extended: true }));  //parse html form bodies
