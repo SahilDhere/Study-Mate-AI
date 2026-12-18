@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#6d28d9"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <!-- cap top -->
+  <polygon points="32,16 56,28 32,40 8,28" fill="#ffffff"/>
+  <!-- cap base -->
+  <path d="M18 35.5 V44 c0 5 28 5 28 0 V35.5 L32 42.5 Z" fill="#ffffff" fill-opacity="0.85"/>
+  <!-- tassel -->
+  <line x1="54" y1="29" x2="54" y2="43" stroke="#fde68a" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="54" cy="45" r="2.5" fill="#fde68a"/>
+  <!-- sparkle -->
+  <path d="M47 6 l1.8 4.2 L53 12 l-4.2 1.8 L47 18 l-1.8 -4.2 L41 12 l4.2 -1.8 Z" fill="#fde68a"/>
+</svg>
