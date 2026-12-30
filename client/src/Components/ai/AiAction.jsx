@@ -227,7 +227,7 @@
 
 // export default AiAction
 
-import React, { useState, useMemo, useRef } from 'react'
+import React, { useState, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import {
     Sparkles,
@@ -243,12 +243,24 @@ import {
     Clock,
     Tag,
 } from 'lucide-react'
+import { jsPDF } from 'jspdf'
 import aiService from '../../services/aiService.js'
 import toast from 'react-hot-toast'
 import MarkdownRenderer from '../common/MarkdownRenderer.jsx'
 import Modal from '../common/Modal.jsx'
 
 const SAMPLE_PROMPTS = ['Key Takeaways', 'Core Definitions', 'Step-by-Step Overview']
+
+const stripMarkdownForPdf = (md = '') =>
+    md
+        .replace(/```[\s\S]*?```/g, (block) => block.replace(/```\w*\n?|```/g, ''))
+        .replace(/^#{1,6}\s+/gm, '')
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/^\s*[-*+]\s+/gm, '• ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
 
 const AiAction = () => {
     const { id: documentId } = useParams()
@@ -260,8 +272,7 @@ const AiAction = () => {
     const [modalTitle, setModalTitle] = useState('')
     const [concept, setConcept] = useState('')
     const [copied, setCopied] = useState(false)
-
-    const contentRef = useRef(null)
+    const [isDownloadingPdf, setIsDownloadingPdf] = useState(false)
 
     const stats = useMemo(() => {
         const text = (modalContent || '').trim()
@@ -339,113 +350,95 @@ const AiAction = () => {
     }
 
     const handleDownloadPDF = () => {
-        const renderedHtml = contentRef.current?.innerHTML || modalContent
-        const printWindow = window.open('', '_blank', 'width=850,height=650')
+        if (!modalContent) return
+        setIsDownloadingPdf(true)
 
-        if (!printWindow) {
-            toast.error('Please allow pop-ups to download the PDF')
-            return
+        try {
+            const doc = new jsPDF({ unit: 'pt', format: 'a4' })
+            const pageWidth = doc.internal.pageSize.getWidth()
+            const pageHeight = doc.internal.pageSize.getHeight()
+            const margin = 48
+            const usableWidth = pageWidth - margin * 2
+            let y = margin
+
+            const isSummary = modalType === 'summary'
+            const dateStr = new Date().toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+            })
+
+            // Header bar
+            doc.setFillColor(isSummary ? 124 : 5, isSummary ? 58 : 150, isSummary ? 237 : 105)
+            doc.rect(0, 0, pageWidth, 8, 'F')
+
+            // Badge label
+            doc.setFont('helvetica', 'bold')
+            doc.setFontSize(9)
+            doc.setTextColor(isSummary ? 109 : 4, isSummary ? 40 : 120, isSummary ? 217 : 87)
+            doc.text(isSummary ? 'AI SUMMARY' : 'CONCEPT EXPLANATION', margin, y)
+            y += 20
+
+            // Title
+            doc.setFont('helvetica', 'bold')
+            doc.setFontSize(18)
+            doc.setTextColor(15, 23, 42)
+            const titleLines = doc.splitTextToSize(modalTitle || 'Document Summary', usableWidth)
+            doc.text(titleLines, margin, y)
+            y += titleLines.length * 24
+
+            // Metadata line
+            doc.setFont('helvetica', 'normal')
+            doc.setFontSize(10)
+            doc.setTextColor(100, 116, 139)
+            doc.text(
+                `Generated ${dateStr}  •  ${stats.words} words  •  ~${stats.readMinutes} min read`,
+                margin,
+                y
+            )
+            y += 14
+
+            // Divider
+            doc.setDrawColor(226, 232, 240)
+            doc.setLineWidth(1)
+            doc.line(margin, y, pageWidth - margin, y)
+            y += 22
+
+            // Body text
+            const plainText = stripMarkdownForPdf(modalContent)
+            doc.setFont('helvetica', 'normal')
+            doc.setFontSize(11)
+            doc.setTextColor(51, 65, 85)
+
+            const paragraphs = plainText.split('\n\n')
+            const lineHeight = 17
+
+            for (const para of paragraphs) {
+                const wrapped = doc.splitTextToSize(para, usableWidth)
+                for (const line of wrapped) {
+                    if (y + lineHeight > pageHeight - margin) {
+                        doc.addPage()
+                        y = margin
+                    }
+                    doc.text(line, margin, y)
+                    y += lineHeight
+                }
+                y += 8
+            }
+
+            const safeName = (modalTitle || 'ai-output')
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/(^-|-$)/g, '')
+
+            doc.save(`${safeName}.pdf`)
+            toast.success('PDF downloaded')
+        } catch (err) {
+            console.error(err)
+            toast.error('Failed to generate PDF')
+        } finally {
+            setIsDownloadingPdf(false)
         }
-
-        const isSummary = modalType === 'summary'
-        const dateStr = new Date().toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-        })
-
-        printWindow.document.write(`
-            <!DOCTYPE html>
-            <html>
-                <head>
-                    <meta charset="utf-8" />
-                    <title>${modalTitle || (isSummary ? 'Document Summary' : 'Concept Explanation')}</title>
-                    <style>
-                        * { box-sizing: border-box; }
-                        body {
-                            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                            color: #1e293b;
-                            line-height: 1.7;
-                            padding: 40px 48px;
-                            max-width: 800px;
-                            margin: 0 auto;
-                        }
-                        .header {
-                            border-bottom: 2px solid #e2e8f0;
-                            padding-bottom: 16px;
-                            margin-bottom: 24px;
-                        }
-                        .badge {
-                            display: inline-block;
-                            font-size: 11px;
-                            font-weight: 700;
-                            text-transform: uppercase;
-                            letter-spacing: 0.05em;
-                            color: ${isSummary ? '#6d28d9' : '#047857'};
-                            background: ${isSummary ? '#f5f3ff' : '#ecfdf5'};
-                            padding: 4px 10px;
-                            border-radius: 999px;
-                            margin-bottom: 8px;
-                        }
-                        h1.doc-title {
-                            font-size: 24px;
-                            margin: 0 0 6px 0;
-                            color: #0f172a;
-                        }
-                        .meta {
-                            font-size: 12px;
-                            color: #64748b;
-                        }
-                        .content h1, .content h2, .content h3 {
-                            color: #0f172a;
-                            margin-top: 20px;
-                            margin-bottom: 8px;
-                        }
-                        .content p { margin: 0 0 12px 0; }
-                        .content ul, .content ol { padding-left: 22px; margin: 0 0 12px 0; }
-                        .content li { margin-bottom: 6px; }
-                        .content code {
-                            background: #f1f5f9;
-                            padding: 2px 5px;
-                            border-radius: 4px;
-                            font-size: 0.9em;
-                        }
-                        .content pre {
-                            background: #f8fafc;
-                            border: 1px solid #e2e8f0;
-                            padding: 12px;
-                            border-radius: 8px;
-                            overflow-x: auto;
-                        }
-                        .content blockquote {
-                            border-left: 3px solid ${isSummary ? '#a78bfa' : '#34d399'};
-                            margin: 12px 0;
-                            padding-left: 14px;
-                            color: #475569;
-                        }
-                        @media print {
-                            body { padding: 16px 24px; }
-                        }
-                    </style>
-                </head>
-                <body>
-                    <div class="header">
-                        <span class="badge">${isSummary ? 'AI Summary' : 'Concept Explanation'}</span>
-                        <h1 class="doc-title">${modalTitle}</h1>
-                        <div class="meta">Generated on ${dateStr} • ${stats.words} words • ~${stats.readMinutes} min read</div>
-                    </div>
-                    <div class="content">${renderedHtml}</div>
-                </body>
-            </html>
-        `)
-
-        printWindow.document.close()
-        printWindow.focus()
-
-        setTimeout(() => {
-            printWindow.print()
-            printWindow.close()
-        }, 300)
     }
 
     const isAnyLoading = Boolean(loadingAction)
@@ -663,14 +656,19 @@ const AiAction = () => {
                             <button
                                 type="button"
                                 onClick={handleDownloadPDF}
-                                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition ${
+                                disabled={isDownloadingPdf}
+                                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white shadow-2xs transition disabled:opacity-60 ${
                                     isSummaryModal
                                         ? 'bg-violet-600 hover:bg-violet-700'
                                         : 'bg-emerald-600 hover:bg-emerald-700'
                                 }`}
                             >
-                                <Download className="h-3.5 w-3.5" />
-                                <span>Download PDF</span>
+                                {isDownloadingPdf ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <Download className="h-3.5 w-3.5" />
+                                )}
+                                <span>{isDownloadingPdf ? 'Saving...' : 'Download PDF'}</span>
                             </button>
                         </div>
                     </div>
@@ -697,7 +695,6 @@ const AiAction = () => {
 
                     {/* Rendered Markdown Content */}
                     <div
-                        ref={contentRef}
                         className={`rounded-2xl border bg-white px-5 py-4 text-sm leading-7 text-slate-700 shadow-2xs ${
                             isSummaryModal
                                 ? 'border-slate-200/70'
